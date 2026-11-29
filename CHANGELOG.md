@@ -7,6 +7,19 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-29
+
+### Added
+
+- A click puts the cursor in a text field, and a drag selects text.
+- All text fields have the same keys. shift+arrows and ctrl+a select text. ctrl+c, ctrl+x, and ctrl+v use the clipboard. ctrl+z and ctrl+y undo and redo.
+- The text fields are the task name, the one-field dialogs, the find bar, the picker filters, the date and time fields, and the find box.
+
+### Fixed
+
+- The find bar (/) shows its hint again.
+- A long find text shows its end. The "…" before the sync time is gone.
+
 ## [1.8.0] - 2026-11-25
 
 ### Added
@@ -349,7 +362,8 @@ License:
 
 - MIT license.
 
-[Unreleased]: https://github.com/biomassa/godoist/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/biomassa/godoist/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/biomassa/godoist/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/biomassa/godoist/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/biomassa/godoist/compare/f47f69e...v1.7.1
 [1.7.0]: https://github.com/biomassa/godoist/compare/v1.6.0...f47f69e
