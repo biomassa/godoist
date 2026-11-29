@@ -167,8 +167,10 @@ func (m *Model) acceptCompletion() tea.Cmd {
 		insert += "#" + it.project + " "
 	}
 	after = strings.TrimLeft(after, " ")
+	old := snapField(m.dlg)
 	m.dlg.SetValue(before + insert + after)
 	m.dlg.SetCursorColumn(len([]rune(before + insert)))
+	m.dlgUndo.record(m.dlg, old, false) // ctrl+z takes the inserted name back
 	m.comp = nil
 	if !it.create {
 		return nil

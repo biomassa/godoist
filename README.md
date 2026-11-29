@@ -268,7 +268,7 @@ Notes, descriptions (`E`), and comments (`c`, and `e` on a selected comment) use
 - **Move and undo.** `alt+←` / `alt+→` move word by word, `alt+backspace` deletes a word, and `ctrl+z` / `ctrl+y` undo and redo.
 - **Discard.** `esc` saves and closes. `ctrl+q` closes and drops the changes. If autosave already saved them, the old text goes back to Todoist.
 - **Selection.** `shift` with the arrows, `home`, or `end` selects text. `alt+shift+←` / `alt+shift+→` (or `ctrl+shift`) select word by word, and `ctrl+a` selects all. A mouse drag also selects (`shift`+drag stays the terminal selection). Typed text, `enter`, `backspace`, `delete`, or a paste replaces the selection.
-- **Clipboard.** `ctrl+c` copies and `ctrl+x` cuts to the system clipboard, and `ctrl+v` pastes from it. The terminal sends the clipboard (OSC 52), so kitty can ask you to allow the paste the first time. The task dialog fields have the same keys.
+- **Clipboard.** `ctrl+c` copies and `ctrl+x` cuts to the system clipboard, and `ctrl+v` pastes from it. The terminal sends the clipboard (OSC 52), so kitty can ask you to allow the paste the first time. All text fields have the same keys, and `ctrl+z` / `ctrl+y` undo and redo in them. In the find box, `ctrl+g` selects all, because `ctrl+a` replaces all.
 - **Find and replace.** `ctrl+f` opens a find box at the top of the editor, with a replace field and the option **match case**. The box highlights all matches. `enter` goes to the next match and `shift+enter` to the previous match. `ctrl+r` replaces the current match and `ctrl+a` replaces all matches. They use the replace field as it is. Thus an empty field removes the matches (for example, all `**`). `tab` moves between the fields, `space` changes **match case**, and `esc` closes the box.
 
 ### Notebook view
@@ -383,7 +383,7 @@ These keys work in a project:
 - Click a `▾` or `▸` marker to collapse or expand.
 - `ctrl`+click selects a task, and `shift`+click selects a range.
 - Drag a task to a sidebar project or a section header to move it.
-- In the markdown editor, click to put the cursor, and drag to select text.
+- In a text field or the markdown editor, click to put the cursor, and drag to select text.
 - Double-click a comment in the details pane to edit it.
 - Drag the border between the task list and the details pane to change their widths.
 - Use the wheel to scroll.

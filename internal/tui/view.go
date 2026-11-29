@@ -929,25 +929,13 @@ func (m Model) bottomBarLayout() (string, []legendHit) {
 	}
 
 	// Line 2: the sync state at the right.
-	sync := st(hexDim).Render("synced " + m.st.SyncedAt.Format("15:04") + " ")
-	waiting := m.client.Queue().Len()
-	switch {
-	case m.pending > 0:
-		sync = st(hexTomorrow).Render(fmt.Sprintf("saving %d… ", m.pending))
-	case waiting > 0 && m.offline:
-		sync = st(hexTomorrow).Render("offline · " + plural(waiting, "change") + " waiting ")
-	case waiting > 0:
-		sync = st(hexTomorrow).Render("sending " + plural(waiting, "change") + "… ")
-	case m.offline:
-		sync = st(hexTomorrow).Render("offline ")
-	case m.syncing > 0:
-		sync = st(hexTomorrow).Render("syncing… ")
-	}
+	sync := m.syncLabel()
 	room := m.width - lipgloss.Width(sync) - 1
 	if m.inputMode == inputFind {
-		line2 := m.input.View()
-		if m.input.Value() == "" {
-			line2 += withKeys(m.inputHint, st(hexDim))
+		in := m.findBarInput()
+		line2 := in.View()
+		if in.Value() == "" { // the hint right after the cursor
+			line2 = in.emptyView() + withKeys(m.inputHint, st(hexDim))
 		}
 		line2 = trunc(line2, room)
 		gap := m.width - lipgloss.Width(line2) - lipgloss.Width(sync)
@@ -1083,7 +1071,7 @@ func helpSections() [][]string {
 			k("^b ^i ^k", "bold · italic · link"),
 			k("^t", "checkbox on the line"),
 			k("^f", "find and replace"),
-			k("^z / ^y", "undo / redo in the editor"),
+			k("^z / ^y", "undo / redo in the editor and in text fields"),
 			k("tab", keyed("reader: next checkbox or sub-note · {space} toggles · {enter} opens")),
 			k("A", "new sub-note under the note"),
 			k("> / <", "nest under the note above / move one level up"),
@@ -1110,13 +1098,14 @@ func helpSections() [][]string {
 			k("esc", "cancel")},
 		{h("Date dialog (t)"),
 			k("tab", "text → calendar → time"),
-			k("type", keyed("replaces the old date · {←} {→} edit it")),
+			k("type", keyed("replaces the old date · {←} {→} or a click edit it")),
 			k("arrows", keyed("day / week · {PgUp/PgDn} month")),
 			k("Home", keyed("today · {1–5} quick picks")),
 			k("enter", "save the input you changed last"),
 			k("o / w / r", "recurring: this occurrence / shift / replace")},
 		{h("Mouse"),
 			k("click", "select · click ○ to complete"),
+			k("click", "in a text field: put the cursor · drag selects"),
 			k("dbl-click", "rename a task · edit a comment"),
 			k("right-click", "task menu"),
 			k("drag", "task to a project or section header"),
@@ -1171,4 +1160,31 @@ func helpLines(w int) []string {
 		out = append(out, line)
 	}
 	return append(out, "", " "+withKeys(keyed("{j/k} scroll · {esc}, {?} or {q} close"), st(hexDim)))
+}
+
+// syncLabel is the sync state at the right of the status line.
+func (m Model) syncLabel() string {
+	sync := st(hexDim).Render("synced " + m.st.SyncedAt.Format("15:04") + " ")
+	waiting := m.client.Queue().Len()
+	switch {
+	case m.pending > 0:
+		sync = st(hexTomorrow).Render(fmt.Sprintf("saving %d… ", m.pending))
+	case waiting > 0 && m.offline:
+		sync = st(hexTomorrow).Render("offline · " + plural(waiting, "change") + " waiting ")
+	case waiting > 0:
+		sync = st(hexTomorrow).Render("sending " + plural(waiting, "change") + "… ")
+	case m.offline:
+		sync = st(hexTomorrow).Render("offline ")
+	case m.syncing > 0:
+		sync = st(hexTomorrow).Render("syncing… ")
+	}
+	return sync
+}
+
+// findBarInput is the find input as the status line draws it: as wide as the line
+// without the sync state.
+func (m Model) findBarInput() lineInput {
+	in := *m.input
+	in.SetWidth(m.width - lipgloss.Width(m.syncLabel()) - 1 - lipgloss.Width(in.Prompt) - 1)
+	return in
 }

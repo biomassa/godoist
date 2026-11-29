@@ -3,7 +3,6 @@ package tui
 import (
 	"testing"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -24,7 +23,7 @@ func TestPasteTaskDialog(t *testing.T) {
 // A paste into find filters the list at once.
 func TestPasteFind(t *testing.T) {
 	m := openWork(t)
-	ti := textinput.New() // New makes it in the program
+	ti := newLineInput() // New makes it in the program
 	m.input = &ti
 	m = send(t, m, key("/"), pasteMsg("gam"))
 	if m.find != "gam" {

@@ -90,6 +90,7 @@ func (m *Model) openDialog(mode inputMode, value string) tea.Cmd {
 	ta.SetValue(value)
 	ta.MoveToEnd()
 	m.dlg = &ta
+	m.dlgUndo = fieldUndo{}
 	m.inputMode = mode
 	m.dlgField = 0
 	if m.hasDescField(mode) {
@@ -119,26 +120,39 @@ func clipboardKeys(ta *textarea.Model) {
 	ta.KeyMap.CopySelection.SetEnabled(false)
 }
 
-// dialogClipboard copies, cuts, or pastes in the name field of the dialog. The system
-// clipboard goes through the terminal (OSC 52). The description field is a markdown
-// editor with its own clipboard keys (see selectKeys).
-func (m Model) dialogClipboard(key string) (tea.Model, tea.Cmd) {
-	f := m.dlg
-	if key == "ctrl+v" {
-		return m, tea.ReadClipboard // the text comes as a ClipboardMsg and goes to paste
+// selField is a text field with a selection: the name field of the dialog, or a
+// lineInput.
+type selField interface {
+	HasSelection() bool
+	SelectedText() string
+	DeleteSelection()
+}
+
+// clipStatusMsg sets the status line after a clipboard key in a text field.
+type clipStatusMsg string
+
+// clipKey handles ctrl+c, ctrl+x, and ctrl+v in text field f, and ok is false for other
+// keys. The system clipboard goes through the terminal (OSC 52). status is the text for
+// the status line: ctrl+c and ctrl+x without a selection say how to select, and allKey
+// is the key that selects all. The description field and the editors are markdown
+// editors with their own clipboard keys (see selectKeys).
+func clipKey(f selField, key, allKey string) (cmd tea.Cmd, status string, ok bool) {
+	switch key {
+	case "ctrl+v":
+		return tea.ReadClipboard, "", true // the text comes as a ClipboardMsg and goes to paste
+	case "ctrl+c", "ctrl+x":
+	default:
+		return nil, "", false
 	}
 	if !f.HasSelection() {
-		m.setStatus(keyed("select text first: {shift+arrows} or {ctrl+a}"), false)
-		return m, nil
+		return nil, keyed("select text first: {shift+arrows} or {" + allKey + "}"), true
 	}
 	copyCmd := tea.SetClipboard(f.SelectedText())
 	if key == "ctrl+x" {
 		f.DeleteSelection()
-		m.setStatus("cut", false)
-	} else {
-		m.setStatus("copied", false)
+		return copyCmd, "cut", true
 	}
-	return m, copyCmd
+	return copyCmd, "copied", true
 }
 
 // dialogNameLines is the height of the name field in the task dialog.

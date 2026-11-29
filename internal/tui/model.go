@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/biomassa/godoist/internal/cache"
@@ -64,18 +63,20 @@ type Model struct {
 
 	// The text inputs are pointers: they are large (15 KB for a textarea), and Bubble Tea
 	// copies the Model for each message and each method call.
-	input      *textinput.Model // bottom-bar input (find)
-	dlg        *textarea.Model  // dialog input (all other text inputs), nil while closed
-	dlgDesc    *noteEditor      // description field of the task dialog, nil while closed
-	dlgDescH   int              // the height of the description field
-	fx         *taskFx          // the running completion animation, or nil (see fx.go)
+	input      *lineInput      // bottom-bar input (find)
+	dlg        *textarea.Model // dialog input (all other text inputs), nil while closed
+	dlgDesc    *noteEditor     // description field of the task dialog, nil while closed
+	dlgDescH   int             // the height of the description field
+	fx         *taskFx         // the running completion animation, or nil (see fx.go)
 	fxGen      int
 	animations bool        // the config option "animations"
 	comp       *completion // the #project, @label, /section list of the name field, or nil
 	compHide   int         // see updateCompletion
 	dlgField   int         // focused field of the task dialog: 0 name, 1 description
 	inputMode  inputMode
-	inputHint  string // the placeholder of the find input in the bottom bar, with marked keys
+	fieldDrag  fieldID   // the text field that a mouse drag selects in, or fieldNone
+	dlgUndo    fieldUndo // the undo history of the name field of the dialog
+	inputHint  string    // the placeholder of the find input in the bottom bar, with marked keys
 
 	note *noteEditor // the inline markdown editor: descriptions, notes, and comments
 	// discard is an editor that ctrl+q closed during an autosave: its old text goes back
@@ -145,7 +146,7 @@ type Settings struct {
 
 // New returns a Model. If a cache exists for the token, the first frame shows the cached data.
 func New(client *todoist.Client, token string, set Settings) Model {
-	ti := newTextInput()
+	ti := newLineInput()
 	ti.CharLimit = 500
 	m := Model{client: client, token: token, input: &ti, comCur: -1, chkCur: -1, md: newMDCache(), fc: newFrameCache(),
 		termDark: true, saveTheme: set.SaveTheme, wantTheme: set.Theme, listShare: set.ListShare, saveShare: set.SaveListShare,
@@ -253,6 +254,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sizeDialog()
 		return m, nil
 
+	case clipStatusMsg:
+		m.setStatus(string(msg), false)
+		return m, nil
 	case themeSavedMsg:
 		return m.themeSaved(msg)
 	case ThemeReloadMsg:

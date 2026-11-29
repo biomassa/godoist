@@ -72,6 +72,15 @@ func (m Model) dialogRect() rect {
 	return rect{max(0, (m.width-w)/2), max(0, (m.height-h)/3), w, h}
 }
 
+// findBoxRect is the area of the find box of the editor, or an empty rect.
+func (m Model) findBoxRect() rect {
+	if m.note == nil || m.note.search == nil {
+		return rect{}
+	}
+	r := m.sideRect()
+	return rect{r.x + 1, r.y + 1, r.w - 2, lipgloss.Height(m.findBox(r.w - 2))}
+}
+
 // keyMsg makes a key press from a key string such as "a", "enter", or "ctrl+z".
 // Mouse actions use it to run the same code as the keys.
 func keyMsg(s string) tea.KeyPressMsg {
@@ -142,6 +151,11 @@ func (m Model) mouseClick(ms tea.Mouse) (tea.Model, tea.Cmd) {
 		m.paneDrag, m.dragFrom = true, [2]int{x, m.layout().mid.w}
 		return m, nil
 	}
+	// A click in the find input puts the cursor there. The legend line is above it.
+	if ms.Button == tea.MouseLeft && m.fieldAt(x, y) == fieldFindBar {
+		next := m.fieldPress(fieldFindBar, x, y)
+		return m, next
+	}
 	// The legend runs its key in every mode, for example "enter save" in a dialog.
 	if bar := m.layout().bar; (y == bar || y == bar+1) && ms.Button == tea.MouseLeft {
 		_, hits := m.bottomBarLayout()
@@ -158,6 +172,9 @@ func (m Model) mouseClick(ms tea.Mouse) (tea.Model, tea.Cmd) {
 	case m.confirm != nil:
 		return m.confirmClick(x, y)
 	case m.cal != nil:
+		if ms.Button != tea.MouseLeft {
+			return m, nil
+		}
 		return m.calClick(x, y, dbl)
 	case m.menu != nil:
 		return m.menuClick(x, y)
@@ -167,8 +184,12 @@ func (m Model) mouseClick(ms tea.Mouse) (tea.Model, tea.Cmd) {
 			m.setStatus("cancelled", false)
 			return m, nil
 		}
-		// A click on the name or the description of the task dialog moves the keys there.
-		// A click in the description also puts its cursor at the clicked character.
+		// A click on the name or the description of the task dialog moves the keys there,
+		// and puts the cursor at the clicked character.
+		if ms.Button == tea.MouseLeft && m.fieldAt(x, y) == fieldDialog {
+			next := m.fieldPress(fieldDialog, x, y)
+			return m, next
+		}
 		var next tea.Cmd
 		if f := m.dialogFieldAt(y); f >= 0 && f != m.dlgField {
 			next = m.setDialogField(f)
@@ -179,8 +200,19 @@ func (m Model) mouseClick(ms tea.Mouse) (tea.Model, tea.Cmd) {
 		}
 		return m, next
 	case m.note != nil:
+		if f := m.fieldAt(x, y); ms.Button == tea.MouseLeft && (f == fieldBoxFind || f == fieldBoxRepl) {
+			next := m.fieldPress(f, x, y)
+			return m, next
+		}
+		if m.findBoxRect().has(x, y) { // the other lines of the find box: not the text under it
+			return m, nil
+		}
 		return m.noteClick(x, y)
 	case m.pick != nil:
+		if ms.Button == tea.MouseLeft && m.fieldAt(x, y) == fieldPicker {
+			next := m.fieldPress(fieldPicker, x, y)
+			return m, next
+		}
 		return m.pickerClick(x, y, dbl)
 	case m.inputMode == inputFind: // a click keeps the find text, as enter does
 		m.find = m.input.Value()
@@ -432,6 +464,10 @@ func (m Model) mouseMotion(ms tea.Mouse) (tea.Model, tea.Cmd) {
 		next := m.setListWidth(m.dragFrom[1] + ms.X - m.dragFrom[0])
 		return m, next
 	}
+	if m.fieldDrag != fieldNone { // a drag in a text field selects text
+		m.fieldMotion(ms.X, ms.Y)
+		return m, nil
+	}
 	if m.note != nil && m.note.dragging { // a drag in the editor selects text
 		return m.noteDrag(ms.X, ms.Y)
 	}
@@ -459,6 +495,7 @@ func (m Model) mouseMotion(ms tea.Mouse) (tea.Model, tea.Cmd) {
 
 func (m Model) mouseRelease(ms tea.Mouse) (tea.Model, tea.Cmd) {
 	m.paneDrag = false
+	m.fieldRelease()
 	if m.note != nil {
 		m.note.dragging = false
 	}
@@ -664,8 +701,8 @@ func (m Model) overlays(screen string) string {
 		}
 	}
 	if m.note != nil && m.note.search != nil { // the find box covers the top of the editor
-		r := m.sideRect()
-		layers = append(layers, lipgloss.NewLayer(m.findBox(r.w-2)).X(r.x+1).Y(r.y+1).Z(1))
+		r := m.findBoxRect()
+		layers = append(layers, lipgloss.NewLayer(m.findBox(r.w)).X(r.x).Y(r.y).Z(1))
 	}
 	if m.confirm != nil {
 		r := m.confirmRect()

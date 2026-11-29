@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"unicode"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -22,7 +21,7 @@ const (
 // next match. ctrl+r and ctrl+a replace with the replace field as it is, so that an empty
 // field removes the matches.
 type noteFind struct {
-	find, repl textinput.Model
+	find, repl lineInput
 	focus      int
 	matchCase  bool
 	matches    []noteMatch
@@ -32,10 +31,11 @@ type noteFind struct {
 // noteMatch is a match in the editor text: line row, runes [a, b).
 type noteMatch struct{ row, a, b int }
 
-func newFindInput(prompt string) textinput.Model {
-	ti := newTextInput()
+func newFindInput(prompt string) lineInput {
+	ti := newLineInput()
 	ti.Prompt = prompt
 	ti.CharLimit = 200
+	ti.allKey = "ctrl+g" // ctrl+a is "replace all" in the find box
 	return ti
 }
 

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -61,7 +60,7 @@ type picker struct {
 	taskIDs []string
 	title   string
 	items   []pickItem
-	filter  textinput.Model
+	filter  lineInput
 	cur     int // index into visible()
 	off     int // scroll offset of the list
 
@@ -109,8 +108,8 @@ func (p *picker) visible() []pickItem {
 // its prompt plus the width plus one cell for the cursor, and it must fit inside the border.
 func pickerFilterWidth(w int) int { return max(10, w-2-lipgloss.Width(" filter › ")-2) }
 
-func newPickerFilter() textinput.Model {
-	ti := newTextInput()
+func newPickerFilter() lineInput {
+	ti := newLineInput()
 	ti.Prompt = " filter › "
 	ti.Placeholder = "type to filter"
 	ti.CharLimit = 60

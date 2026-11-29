@@ -44,10 +44,21 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.dlgField == 1 { // the description is a markdown editor
 				return m.editKeys(m.dlgDesc, msg, bodyWidth(m.dialogDescWidth()), m.dlgDescH/2)
 			}
-			switch msg.String() {
-			case "ctrl+c", "ctrl+x", "ctrl+v":
-				return m.dialogClipboard(msg.String())
+		}
+	}
+	if isDialog(m.inputMode) { // the name field, or the field of a one-field dialog
+		if m.dlgUndo.key(m.dlg, msg.String()) {
+			m.updateCompletion()
+			return m, nil
+		}
+		before := snapField(m.dlg)
+		if cmd, status, ok := clipKey(m.dlg, msg.String(), "ctrl+a"); ok {
+			m.dlgUndo.record(m.dlg, before, false)
+			if status != "" {
+				m.setStatus(status, false)
 			}
+			m.updateCompletion()
+			return m, cmd
 		}
 	}
 	switch msg.String() {
@@ -63,7 +74,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	if isDialog(m.inputMode) {
+		before, typing := snapField(m.dlg), typedKey(msg) && !m.dlg.HasSelection()
 		*m.dlg, cmd = m.dlg.Update(msg)
+		m.dlgUndo.record(m.dlg, before, typing)
 		m.updateCompletion()
 		return m, cmd
 	}

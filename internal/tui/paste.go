@@ -31,7 +31,7 @@ func (m Model) paste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
 		case calText:
 			before := c.text.Value()
 			if before == mixedDue || c.fresh { // pasted text replaces "(mixed)" or the old date, as typed text does
-				c.text.SetValue("")
+				c.text.clearText(false)
 			}
 			c.fresh = false
 			c.text, cmd = c.text.Update(line)
@@ -76,7 +76,9 @@ func (m Model) paste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
 		}
 		e.insertText(msg.Content)
 	case isDialog(m.inputMode):
+		before := snapField(m.dlg)
 		*m.dlg, cmd = m.dlg.Update(line)
+		m.dlgUndo.record(m.dlg, before, false)
 		m.updateCompletion()
 	case m.inputMode != inputNone:
 		*m.input, cmd = m.input.Update(line)

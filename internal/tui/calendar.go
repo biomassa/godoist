@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -56,10 +55,10 @@ type calDialog struct {
 	taskIDs   []string
 	rules     map[string][2]string // recurring tasks: ID → {rule, lang}
 	title     string
-	text      textinput.Model
+	text      lineInput
 	origText  string
 	fresh     bool // the text field still holds the old due string: a typed key replaces it
-	timeIn    textinput.Model
+	timeIn    lineInput
 	focus     calFocus
 	source    calSource
 	day       time.Time // selected day, local midnight
@@ -147,7 +146,7 @@ func (m *Model) openCalendarWith(ts []*todoist.Task, text string) tea.Cmd {
 			c.rules[x.ID] = [2]string{x.Due.String, x.Due.Lang}
 		}
 	}
-	c.text = newTextInput()
+	c.text = newLineInput()
 	c.text.Prompt = " "
 	c.text.Placeholder = "fri 9am · every mon · jan 15 · no date"
 	c.text.CharLimit = 200
@@ -156,7 +155,7 @@ func (m *Model) openCalendarWith(ts []*todoist.Task, text string) tea.Cmd {
 	c.text.CursorEnd()
 	// Not for a repeat: one typed key would drop it.
 	c.fresh = text != "" && text != mixedDue && !c.recurring
-	c.timeIn = newTextInput()
+	c.timeIn = newLineInput()
 	c.timeIn.Prompt = ""
 	c.timeIn.Placeholder = "all day"
 	c.timeIn.CharLimit = 5
@@ -289,13 +288,13 @@ func (m Model) updateCalendar(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// The first typed character replaces the old due string, so "tod" gives "tod" and
 		// not "12 Novtod". Any other key first (an arrow, backspace) edits it instead.
 		if c.fresh && msg.Text != "" && key != "space" {
-			c.text.SetValue("")
+			c.text.clearText(true) // one ctrl+z brings the old date back
 		}
 		c.fresh = false
 		// One backspace or delete removes all of mixedDue. Typed text replaces it.
 		erase := key == "backspace" || key == "delete"
 		if before == mixedDue && (erase || msg.Text != "") {
-			c.text.SetValue("")
+			c.text.clearText(!erase)
 		}
 		if before != mixedDue || !erase {
 			c.text, cmd = c.text.Update(msg)
@@ -629,7 +628,7 @@ func (m Model) calBox() string {
 		lines[calLineWeek0+w] = row.String()
 	}
 
-	lines[calLineTime] = " " + st(hexMuted).Render("time › ") + cd.timeIn.View()
+	lines[calLineTime] = " " + st(hexMuted).Render(calTimeLabel[1:]) + cd.timeIn.View()
 
 	var hint string
 	switch cd.focus {
@@ -735,6 +734,9 @@ func (cd *calDialog) pickBg() color.Color {
 }
 
 // calClick handles a click in the date dialog. A click outside cancels the dialog.
+// calTimeLabel is the label before the time field.
+const calTimeLabel = " time › "
+
 func (m Model) calClick(x, y int, dbl bool) (tea.Model, tea.Cmd) {
 	c := m.cal
 	r := m.calRect()
@@ -749,11 +751,11 @@ func (m Model) calClick(x, y int, dbl bool) (tea.Model, tea.Cmd) {
 	line, ix := y-r.y-1, x-r.x-1
 	gl := calGridLeft()
 	switch {
-	case line == calLineText:
-		next := c.setCalFocus(calText)
+	case line == calLineText: // the field gets the keys, and the cursor goes to the click
+		next := m.fieldPress(fieldCalText, x, y)
 		return m, next
 	case line == calLineTime:
-		next := c.setCalFocus(calTime)
+		next := m.fieldPress(fieldCalTime, x, y)
 		return m, next
 	case line == calLinePicks:
 		for i, pr := range m.pickRanges() {

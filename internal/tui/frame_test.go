@@ -290,7 +290,7 @@ func sameScreen(t *testing.T, name, a, b string) {
 func TestCacheSameScreen(t *testing.T) {
 	base := func(w, h int) Model {
 		m := testModel(t)
-		ti := newTextInput()
+		ti := newLineInput()
 		ti.CharLimit = 500
 		m.input = &ti
 		m.width, m.height = w, h
@@ -318,7 +318,7 @@ func TestCacheSameScreen(t *testing.T) {
 	}
 	notes := func() Model {
 		m := notesModel(t)
-		ti := newTextInput()
+		ti := newLineInput()
 		m.input = &ti
 		m.width, m.height = 160, 45
 		return m

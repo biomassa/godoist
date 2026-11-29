@@ -99,7 +99,7 @@ func TestDeleteTickTime(t *testing.T) {
 // last safety pass of view. A mark that reaches the terminal switches the character set of
 // some terminals.
 func TestNoKeyMarksOnScreen(t *testing.T) {
-	withInput := func(m Model) Model { ti := newTextInput(); m.input = &ti; return m } // as New makes it
+	withInput := func(m Model) Model { ti := newLineInput(); m.input = &ti; return m } // as New makes it
 	screens := map[string]Model{
 		"help":       send(t, onRow(t, 1), key("?")),
 		"delete":     send(t, onRow(t, 1), key("delete")),
