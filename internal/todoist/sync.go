@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"time"
 )
@@ -205,16 +206,37 @@ type Snapshot struct {
 	Done     []Task // the tasks completed in the last DoneDays days, newest first
 }
 
+// VisibleTasks returns a copy of the active tasks for display. An incremental sync
+// can remove a project without updating its tasks. Keep them in the cache in case
+// the project comes back.
+func (s SyncState) VisibleTasks() []Task {
+	projects := make(map[string]bool, len(s.Projects))
+	for _, p := range s.Projects {
+		projects[p.ID] = true
+	}
+	tasks := make([]Task, 0, len(s.Tasks))
+	for _, t := range s.Tasks {
+		if t.ProjectID == "" || projects[t.ProjectID] {
+			tasks = append(tasks, t)
+		}
+	}
+	return tasks
+}
+
 // Snapshot groups the comments by task and returns copies of all lists.
 func (s SyncState) Snapshot() Snapshot {
-	c := s.Clone()
 	byTask := map[string][]Comment{}
-	for _, n := range c.Comments {
+	for _, n := range s.Comments {
 		byTask[n.TaskID] = append(byTask[n.TaskID], n)
 	}
 	for _, cs := range byTask {
 		sort.Slice(cs, func(i, j int) bool { return cs[i].PostedAt < cs[j].PostedAt })
 	}
-	sort.SliceStable(c.Labels, func(i, j int) bool { return c.Labels[i].Order < c.Labels[j].Order })
-	return Snapshot{Projects: c.Projects, Sections: c.Sections, Tasks: c.Tasks, Comments: byTask, Labels: c.Labels, User: c.User, Done: c.Done}
+	labels := slices.Clone(s.Labels)
+	sort.SliceStable(labels, func(i, j int) bool { return labels[i].Order < labels[j].Order })
+	return Snapshot{
+		Projects: slices.Clone(s.Projects), Sections: slices.Clone(s.Sections),
+		Tasks: s.VisibleTasks(), Comments: byTask, Labels: labels,
+		User: s.User, Done: slices.Clone(s.Done),
+	}
 }

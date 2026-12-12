@@ -28,6 +28,23 @@ func overviewModel(t *testing.T) Model {
 	return send(t, m, click(5, 4)) // Today
 }
 
+func TestTodaySkipsTasksFromMissingProjects(t *testing.T) {
+	m := testModel(t)
+	due := &todoist.Due{Date: "2000-01-01"}
+	m.st.Tasks = []todoist.Task{
+		{ID: "a", Content: "stale", ProjectID: "missing", Due: due},
+		{ID: "b", Content: "visible", ProjectID: "p1", Due: due},
+	}
+	m.applyState(m.st)
+	m = send(t, m, click(5, 4)) // Today
+	if got := rowNames(m); strings.Contains(got, "stale") || !strings.Contains(got, "visible") {
+		t.Errorf("Today rows = %q, want only visible", got)
+	}
+	if got := m.currentNav().count; got != 1 {
+		t.Errorf("Today count = %d, want 1", got)
+	}
+}
+
 func TestTodayPullsInParentExpanded(t *testing.T) {
 	m := overviewModel(t)
 	got := rowNames(m)
