@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-13
+
+### Fixed
+
+- Today, the other views, and `godoist ls` no longer show the tasks of an archived or deleted project. Thanks to @wlecki (#12).
+
 ## [1.9.0] - 2026-11-29
 
 ### Added
@@ -362,7 +368,8 @@ License:
 
 - MIT license.
 
-[Unreleased]: https://github.com/biomassa/godoist/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/biomassa/godoist/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/biomassa/godoist/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/biomassa/godoist/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/biomassa/godoist/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/biomassa/godoist/compare/f47f69e...v1.7.1
