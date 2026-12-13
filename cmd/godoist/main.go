@@ -254,8 +254,11 @@ func lsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ps, ts := st.Projects, st.Tasks
-			if filter != "" {
+			ps := st.Projects
+			var ts []todoist.Task
+			if filter == "" {
+				ts = st.VisibleTasks()
+			} else {
 				// The server evaluates filter queries.
 				cl, err := client()
 				if err != nil {
