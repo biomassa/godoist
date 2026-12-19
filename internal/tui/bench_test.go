@@ -136,3 +136,36 @@ func BenchmarkAllTasksRows(b *testing.B) {
 		m.buildRows(false)
 	}
 }
+
+// flightModel is the first project of bigState(600) on a w x h screen, with the cursor on
+// a task near the top and a running flight of that task to Completed.
+func flightModel(t testing.TB, w, h int) Model {
+	m := bigModel(t, 600)
+	m.width, m.height = w, h
+	m.fc = newFrameCache()
+	for i := range m.rows {
+		if i >= 8 && m.rows[i].task != nil {
+			m.rowCur = i
+			break
+		}
+	}
+	task := m.rows[m.rowCur].task
+	m.animations = true
+	_ = m.startFx([]string{task.ID}, nil, task.Content)
+	return m
+}
+
+// BenchmarkFxFrame draws the screen during a completion flight, at a different point of
+// the flight in each frame.
+func BenchmarkFxFrame(b *testing.B) {
+	for _, size := range [][2]int{{120, 40}, {250, 70}} {
+		b.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(b *testing.B) {
+			m := flightModel(b, size[0], size[1])
+			b.ResetTimer()
+			for i := range b.N {
+				m.fx.start = time.Now().Add(-time.Duration(i%20) * m.fx.flight() / 20)
+				_ = m.View()
+			}
+		})
+	}
+}
