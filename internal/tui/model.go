@@ -106,6 +106,7 @@ type Model struct {
 
 	laterDeletes map[int]*laterDelete  // deletes that wait, so that u can undo them
 	laterN       int                   // the number of the last delete
+	moves        moveLane              // the moves that wait for their write (movelater.go)
 	closedTask   map[string]closedTask // the name and the project of each completed task that u can reopen
 
 	// The completed sub-tasks that show under their open tasks (see donesubs.go).
@@ -162,8 +163,8 @@ func New(client *todoist.Client, token string, set Settings) Model {
 		m.setThemeErr(themeLoadErr)
 	}
 	m.ui, _ = state.Load()
-	m.syncing = 1      // Init starts the first sync
-	client.TrackDone() // completed sub-tasks show under their open tasks
+	m.syncing, m.syncSeq = 1, 1 // Init starts the first sync
+	client.TrackDone()          // completed sub-tasks show under their open tasks
 	// The offline queue keeps task changes while the computer is offline.
 	if p, err := cache.QueuePath(token); err == nil {
 		q, err := todoist.OpenQueue(p)
@@ -371,6 +372,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.offline = false
 		m.stSeq = msg.seq
+		m.moves.confirmMoves(msg.seq)
 		m.dropSentDeletes(msg.seq)
 		m.applyState(msg.st)
 		if errs := m.client.Queue().TakeErrors(); len(errs) > 0 {
@@ -419,6 +421,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.deleteCount(msg)
 	case deleteSentMsg:
 		return m.deleteSent(msg)
+	case moveNowMsg:
+		return m.moveNow(msg)
+	case moveDeadlineMsg:
+		return m.moveDeadline(msg)
 
 	case actionMsg:
 		m.pending = max(0, m.pending-1)
@@ -437,13 +443,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.text != "":
 			m.setStatus(msg.text, false)
 		}
+		var lane tea.Cmd // the next moves, or the deletes after them: pending counts them before the quit
+		if msg.lane {
+			lane = m.movesSent(msg)
+		}
 		if m.client.Queue().Len() > 0 {
 			m.applyState(m.st) // show the queued changes. A sync cannot while offline.
 		}
 		if m.quitting && m.pending == 0 {
 			return m.endQuit()
 		}
-		cmds := []tea.Cmd{m.startSync()}
+		cmds := []tea.Cmd{lane, m.startSync()}
 		if msg.err != nil && msg.retryMode != inputNone && m.inputMode == inputNone && m.note == nil && !m.quitting {
 			cmds = append(cmds, m.openTaskDialog(msg.retryMode, msg.retryText, msg.retryDesc))
 		}
@@ -536,7 +546,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // quit stops the program. If writes are pending, it waits for them first.
 func (m Model) quit() (tea.Model, tea.Cmd) {
-	flush := m.flushDeletes() // deletes that wait for u go now
+	// Moves and deletes that wait for u go now. The deletes wait for the moves: while
+	// the lane is busy, flushDeletes only marks them.
+	moves := m.sendMoves()
+	flush := tea.Batch(moves, m.flushDeletes())
 	if m.pending == 0 {
 		return m.endQuit()
 	}

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"time"
@@ -558,7 +557,8 @@ func (m Model) mouseRelease(ms tea.Mouse) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// moveTask moves a task to a project, or to a section if sectionID is not empty.
+// moveTask moves a task to a project, or to a section if sectionID is not empty. The task
+// moves on the screen at once, and the write waits for more moves (movelater.go).
 func (m *Model) moveTask(taskID, projectID, sectionID string) tea.Cmd {
 	for _, t := range m.snap.Tasks {
 		if t.ID == taskID && t.ProjectID == projectID && t.Section() == sectionID {
@@ -572,10 +572,7 @@ func (m *Model) moveTask(taskID, projectID, sectionID string) tea.Cmd {
 	}
 	m.setStatus("moving to "+where+"…", false)
 	m.rememberIDs(undoMove, []string{taskID})
-	client := m.client
-	return m.simpleWrite("Moved to "+where, func(ctx context.Context) error {
-		return client.Move(ctx, taskID, projectID, sectionID)
-	})
+	return m.moveTasksLater([]string{taskID}, projectID, sectionID, "Moved to "+where)
 }
 
 // menuItem is a context menu entry. key is the key that the entry runs.

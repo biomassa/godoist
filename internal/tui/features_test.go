@@ -56,8 +56,11 @@ func TestIndentOutdent(t *testing.T) {
 	if got := rowNames(m); got != "alpha beta [urgent] gamma [later]" {
 		t.Errorf("after < rows = %q", got)
 	}
-	if m.pending != 2 {
-		t.Errorf("pending = %d, want two writes", m.pending)
+	if m.pending != 0 || !m.moves.waiting() {
+		t.Errorf("pending = %d waiting = %v, want the moves to wait", m.pending, m.moves.waiting())
+	}
+	if m = send(t, m, moveNowMsg{gen: m.moves.gen}); m.pending != 0 || m.moves.waiting() {
+		t.Errorf("pending = %d after the wait, want no write: > < changes nothing", m.pending)
 	}
 	m = send(t, onRow(t, 1), key(">"))
 	if !strings.Contains(m.status, "no task above") {
@@ -244,15 +247,19 @@ func TestAllTasksOrderRules(t *testing.T) {
 }
 
 func TestMoveLabelKeepsName(t *testing.T) {
+	c, _ := moveServer(t, 200)
 	m := testModel(t)
+	m.client = c
 	m.snap.Labels = append(m.snap.Labels, todoist.Label{ID: "l2", Name: "work", Order: 2})
 	m.st.Labels = append(m.st.Labels, todoist.Label{ID: "l2", Name: "work", Order: 2})
 	m.buildNav()
 	m = send(t, m, click(5, 12)) // @work
 	m = send(t, m, key("["))
-	if m.pending != 1 {
-		t.Errorf("pending = %d, want one write", m.pending)
+	m, cmd := moveNowCmd(t, m)
+	if m.st.Labels[0].Name != "home" {
+		t.Errorf("replica = %v, want the old order until the write ends", m.st.Labels)
 	}
+	m = send(t, m, runCmd(t, cmd))
 	if m.snap.Labels[0].Name != "work" || m.st.Labels[0].Name != "work" {
 		t.Errorf("order = %v / %v, want work first", m.snap.Labels, m.st.Labels)
 	}

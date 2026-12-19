@@ -424,15 +424,7 @@ func (m *Model) moveTo(it pickItem) tea.Cmd {
 		where += " / " + s.Name
 	}
 	m.rememberIDs(undoMove, ids)
-	client := m.client
-	return m.simpleWrite(fmt.Sprintf("Moved %d task(s) to %s", len(ids), where), func(ctx context.Context) error {
-		for _, id := range ids {
-			if err := client.Move(ctx, id, it.projectID, it.sectionID); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return m.moveTasksLater(ids, it.projectID, it.sectionID, fmt.Sprintf("Moved %d task(s) to %s", len(ids), where))
 }
 
 // pickerWidth is the outer width of the pane that shows the picker.

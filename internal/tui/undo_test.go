@@ -101,8 +101,6 @@ func TestWriteBack(t *testing.T) {
 		{undoDue, taskWas{id: "t1", due: &todoist.Due{Date: "2026-11-12T09:00:00"}}, []string{"/tasks/t1", `"due_datetime":"2026-11-12T09:00:00"`}},
 		{undoDue, taskWas{id: "t1", due: &todoist.Due{Date: "2026-11-12", String: "every day", IsRecurring: true}},
 			[]string{"/sync", `"type":"item_update"`, `"date":"2026-11-12"`, `"string":"every day"`}},
-		{undoMove, taskWas{id: "t1", projectID: "p2", sectionID: "s2"}, []string{"/tasks/t1/move", `"section_id":"s2"`}},
-		{undoMove, taskWas{id: "t1", projectID: "p2", parentID: "t0"}, []string{"/tasks/t1/move", `"parent_id":"t0"`}},
 	} {
 		got = nil
 		if err := writeBack(ctx, c, tc.kind, tc.w); err != nil {

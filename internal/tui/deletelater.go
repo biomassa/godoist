@@ -49,8 +49,9 @@ type laterDelete struct {
 	hide  []hiddenItem
 	send  func(context.Context) error // nil once the delete went
 
-	done      bool // Todoist took the delete
-	syncAfter int  // the last sync that may have started before Todoist took it
+	done       bool // Todoist took the delete
+	syncAfter  int  // the last sync that may have started before Todoist took it
+	afterMoves bool // its wait ended, and it waits for the moves before it (movelater.go)
 
 	// Where the cursor was, so that u puts it back.
 	navWas string
@@ -134,23 +135,40 @@ func (m Model) deleteCount(msg deleteTickMsg) (tea.Model, tea.Cmd) {
 
 // hiddenSets returns the IDs that the waiting deletes hide, by kind. The sub-tasks of a
 // hidden task and the sub-projects of a hidden project count too, because Todoist
-// deletes them with it. It walks the replica, not m.snap: m.snap has lost the children
-// already, after the first hideDeleted.
+// deletes them with it. It walks the replica with the queue and the moves over it, not
+// m.snap: m.snap has lost the children already, after the first hideDeleted.
 func (m Model) hiddenSets() map[hiddenKind]map[string]bool {
+	if len(m.laterDeletes) == 0 {
+		return m.hiddenIn(nil, nil)
+	}
+	v := m.laneView(true)
+	return m.hiddenIn(&v, func(*laterDelete) bool { return true })
+}
+
+// hiddenIn returns the IDs in v that the deletes for which use is true hide, by kind.
+func (m Model) hiddenIn(v *todoist.SyncState, use func(*laterDelete) bool) map[hiddenKind]map[string]bool {
 	sets := map[hiddenKind]map[string]bool{hideTask: {}, hideSection: {}, hideProject: {}, hideComment: {}}
+	some := false
 	for _, d := range m.laterDeletes {
+		if !use(d) {
+			continue
+		}
+		some = true
 		for _, h := range d.hide {
 			sets[h.kind][h.id] = true
 		}
 	}
+	if !some {
+		return sets
+	}
 	for grew := true; grew; { // walk down the trees until nothing new shows up
 		grew = false
-		for _, p := range m.st.Projects {
+		for _, p := range v.Projects {
 			if !sets[hideProject][p.ID] && p.ParentID != nil && sets[hideProject][*p.ParentID] {
 				sets[hideProject][p.ID], grew = true, true
 			}
 		}
-		for _, t := range m.st.Tasks {
+		for _, t := range v.Tasks {
 			if !sets[hideTask][t.ID] && (sets[hideTask][t.Parent()] || sets[hideSection][t.Section()] || sets[hideProject][t.ProjectID]) {
 				sets[hideTask][t.ID], grew = true, true
 			}
@@ -212,17 +230,26 @@ func (m *Model) hideDeleted() {
 	m.snap.Comments = comments
 }
 
-// deleteNow sends delete n when its wait ends.
+// deleteNow sends delete n when its wait ends. If moves wait or go, they go first.
 func (m Model) deleteNow(msg deleteNowMsg) (tea.Model, tea.Cmd) {
 	next := m.sendDelete(msg.n)
+	if d := m.laterDeletes[msg.n]; d != nil && d.afterMoves {
+		next = m.sendMoves() // the moves go now, not after their wait
+	}
 	return m, next
 }
 
 // sendDelete sends delete n as a normal write. It does nothing if u brought the items
-// back or the delete went already.
+// back or the delete went already. While moves wait or go, the delete waits for them: a
+// move can take an item out of it. It goes when the lane has nothing more
+// (deletesAfterMoves), never in one batch with a write of moves.
 func (m *Model) sendDelete(n int) tea.Cmd {
 	d := m.laterDeletes[n]
 	if d == nil || d.send == nil {
+		return nil
+	}
+	if m.moves.busy() {
+		d.afterMoves = true
 		return nil
 	}
 	write := m.simpleWrite("Deleted "+d.label, d.send)

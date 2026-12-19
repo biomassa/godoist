@@ -69,12 +69,15 @@ func TestMoveSectionDown(t *testing.T) {
 	if got := m.projectSections("p1"); got[0] != "s2" || got[1] != "s1" {
 		t.Errorf("order = %v, want [s2 s1]", got)
 	}
-	if s := m.headerSection(); s == nil || s.ID != "s1" || m.pending != 1 {
-		t.Errorf("cursor section = %+v pending = %d, want the cursor on urgent and one write", s, m.pending)
+	if s := m.headerSection(); s == nil || s.ID != "s1" || !m.moves.waiting() {
+		t.Errorf("cursor section = %+v waiting = %v, want the cursor on urgent and the move waiting", s, m.moves.waiting())
 	}
 	m = send(t, m, key("]"))
-	if m.pending != 1 || !strings.Contains(m.status, "edge") {
-		t.Errorf("status = %q, want an edge message and no write", m.status)
+	if !strings.Contains(m.status, "edge") {
+		t.Errorf("status = %q, want an edge message", m.status)
+	}
+	if m = send(t, m, moveNowMsg{gen: m.moves.gen}); m.pending != 1 {
+		t.Errorf("pending = %d after the wait, want one write", m.pending)
 	}
 }
 

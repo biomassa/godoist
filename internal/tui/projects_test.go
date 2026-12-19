@@ -226,8 +226,8 @@ func TestIndentOutdentProject(t *testing.T) {
 		t.Fatalf("cursor is not on home: %+v", m.currentNav())
 	}
 	m = send(t, m, key(">"))
-	if p := m.projects["p2"]; p.ParentID == nil || *p.ParentID != "p1" || m.pending != 1 {
-		t.Fatalf("home parent = %v pending = %d, want under work", p.ParentID, m.pending)
+	if p := m.projects["p2"]; p.ParentID == nil || *p.ParentID != "p1" || !m.moves.waiting() {
+		t.Fatalf("home parent = %v waiting = %v, want under work and the move waiting", p.ParentID, m.moves.waiting())
 	}
 	if n := m.currentNav(); n == nil || n.projectID != "p2" || n.depth != 1 {
 		t.Errorf("cursor = %+v, want home at depth 1", n)

@@ -114,6 +114,8 @@ func (m *Model) undoChange(s undoStep) tea.Cmd {
 			t.Due = w.due
 		case undoLabels:
 			t.Labels = slices.Clone(w.labels)
+		case undoMove:
+			m.putBack(t, w)
 		}
 	}
 	if len(was) == 0 {
@@ -125,6 +127,10 @@ func (m *Model) undoChange(s undoStep) tea.Cmd {
 	done := "Undid the " + what + " change"
 	if len(was) > 1 {
 		done += fmt.Sprintf(" of %d tasks", len(was))
+	}
+	if s.kind == undoMove {
+		m.buildNav()
+		return m.moveLater(done) // after the move writes that wait or run (movelater.go)
 	}
 	client, kind := m.client, s.kind
 	return m.simpleWrite(done, func(ctx context.Context) error {
@@ -151,11 +157,6 @@ func writeBack(ctx context.Context, client *todoist.Client, kind undoKind, w tas
 		_, err = client.UpdateTask(ctx, w.id, map[string]any{"labels": ls})
 	case undoDue:
 		err = writeDue(ctx, client, w.id, w.due)
-	case undoMove:
-		if w.parentID != "" {
-			return client.MoveToParent(ctx, w.id, w.parentID)
-		}
-		err = client.Move(ctx, w.id, w.projectID, w.sectionID)
 	}
 	return err
 }

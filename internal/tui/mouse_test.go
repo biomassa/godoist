@@ -172,8 +172,8 @@ func TestDragToSection(t *testing.T) {
 	m := openWork(t)
 	x := m.layout().mid.x + 10
 	m = send(t, m, click(x, 2), motion(x, 4), motion(x, 5), release(x, 5))
-	if m.pending != 1 || !strings.Contains(m.status, "urgent") {
-		t.Errorf("pending = %d status = %q, want a move to urgent", m.pending, m.status)
+	if a := m.taskByID("t1"); a.Section() != "s1" || !m.moves.waiting() || !strings.Contains(m.status, "urgent") {
+		t.Errorf("section = %q waiting = %v status = %q, want a move to urgent", a.Section(), m.moves.waiting(), m.status)
 	}
 }
 
@@ -181,8 +181,8 @@ func TestDragToSidebarProject(t *testing.T) {
 	m := openWork(t)
 	x := m.layout().mid.x + 10
 	m = send(t, m, click(x, 2), motion(x-20, 3), motion(5, 2), release(5, 2))
-	if m.pending != 1 || !strings.Contains(m.status, "#Inbox") {
-		t.Errorf("pending = %d status = %q, want a move to Inbox", m.pending, m.status)
+	if a := m.taskByID("t1"); a.ProjectID != "inbox" || !m.moves.waiting() || !strings.Contains(m.status, "#Inbox") {
+		t.Errorf("project = %q waiting = %v status = %q, want a move to Inbox", a.ProjectID, m.moves.waiting(), m.status)
 	}
 }
 

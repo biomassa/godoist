@@ -508,3 +508,16 @@ func (c *Client) Queue() *Queue { return c.queue }
 // SetQueue gives the client an offline queue. The CLI has no queue: its changes go to
 // Todoist at once, or fail.
 func (c *Client) SetQueue(q *Queue) { c.queue = q }
+
+// RealID returns the ID that Todoist gave to an item added offline, or id.
+func (c *Client) RealID(id string) string {
+	if c.queue == nil {
+		return id
+	}
+	c.queue.mu.Lock()
+	defer c.queue.mu.Unlock()
+	if r, ok := c.queue.temp[id]; ok {
+		return r
+	}
+	return id
+}
