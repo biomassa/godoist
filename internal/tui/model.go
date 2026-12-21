@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
@@ -97,6 +98,7 @@ type Model struct {
 
 	status    string
 	statusErr bool
+	statusGen int // counts the statuses set, so that an old timer does not clear a newer status
 	// statusKeep is an end of status that a cut status still shows, such as the count of a
 	// waiting delete: the status gets shorter before it.
 	statusKeep string
@@ -178,10 +180,39 @@ func New(client *todoist.Client, token string, set Settings) Model {
 
 // Init starts the first sync, asks for the terminal background color, and starts the sync timer.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.syncCmd(1), tea.RequestBackgroundColor, autoSyncTick())
+	cmds := []tea.Cmd{m.syncCmd(1), tea.RequestBackgroundColor, autoSyncTick()}
+	if m.statusShows() { // a status that New set, such as a theme or queue error
+		cmds = append(cmds, m.statusTimer())
+	}
+	return tea.Batch(cmds...)
 }
 
-func (m *Model) setStatus(s string, isErr bool) { m.status, m.statusErr, m.statusKeep = s, isErr, "" }
+// statusTimer asks for the end of the status that shows now.
+func (m Model) statusTimer() tea.Cmd {
+	if m.statusErr {
+		return statusTick(errorStatusFor, m.statusGen)
+	}
+	return statusTick(statusFor, m.statusGen)
+}
+
+// errorStatusFor is how long an error stays in the status line.
+const errorStatusFor = 8 * time.Second
+
+// statusFor is how long a status that is not an error stays in the status line.
+const statusFor = 5 * time.Second
+
+// statusTick asks for the statusClearMsg of status gen after d. Tests replace it.
+var statusTick = func(d time.Duration, gen int) tea.Cmd {
+	return tea.Tick(d, func(time.Time) tea.Msg { return statusClearMsg{gen: gen} })
+}
+
+// statusClearMsg ends the wait of a status. gen is the statusGen of that status.
+type statusClearMsg struct{ gen int }
+
+func (m *Model) setStatus(s string, isErr bool) {
+	m.status, m.statusErr, m.statusKeep = s, isErr, ""
+	m.statusGen++
+}
 
 // setStatusKeep sets the status s, whose end keep stays on the screen if s is cut.
 func (m *Model) setStatusKeep(s, keep string) {
@@ -215,6 +246,7 @@ func (m Model) updateAll(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cancelGoto()
 	}
 	prev := m.currentTaskID()
+	prevGen, prevShows := m.statusGen, m.statusShows()
 	prevView := ""
 	if cur := m.currentNav(); cur != nil {
 		prevView = navKey(*cur)
@@ -235,8 +267,20 @@ func (m Model) updateAll(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(syncMsg); ok {
 		mm.pruneSelection()
 	}
+	if mm.statusShows() && (mm.statusGen != prevGen || !prevShows) {
+		cmd = tea.Batch(cmd, mm.statusTimer())
+	}
 	mm.fixScroll()
 	return mm, cmd
+}
+
+// statusShows reports whether the status line shows a status that should go after
+// statusFor or errorStatusFor. The status stays while the tasks are not loaded (the task
+// list shows a hint for an error), while godoist quits, and while the mouse drags a task
+// or a project (the status is the hint of the drag). When one of these ends and the status
+// is still there, the timer starts then.
+func (m Model) statusShows() bool {
+	return m.status != "" && m.loaded && !m.quitting && (m.drag == nil || !m.drag.active)
 }
 
 // update handles one message.
@@ -254,6 +298,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sizeDialog()
 		return m, nil
 
+	case statusClearMsg:
+		if msg.gen == m.statusGen && m.statusShows() { // no newer status replaced it
+			m.setStatus("", false)
+		}
+		return m, nil
 	case clipStatusMsg:
 		m.setStatus(string(msg), false)
 		return m, nil
