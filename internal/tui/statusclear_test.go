@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -209,8 +210,8 @@ func TestQuitDialogStartsStatusTimer(t *testing.T) {
 	}
 	calls := recordTicks(t)
 	m.quitting, m.pending = true, 1
-	m.setStatus("saving 1 change(s) before quitting…", false)
-	m = send(t, m, actionMsg{}) // the last write ended, with no new status
+	m.setStatus(fmt.Sprintf(keyed("saving %d change(s) before quitting… ({ctrl+c} to force)"), 1), false) // the text of quit
+	m = send(t, m, actionMsg{})                                                                           // the last write ended, with no new status
 	if m.confirm == nil || m.quitting {
 		t.Fatalf("confirm = %v quitting = %v, want the Quit dialog", m.confirm, m.quitting)
 	}
@@ -263,5 +264,35 @@ func TestFailedWriteErrorClears(t *testing.T) {
 	m = send(t, m, statusClearMsg{gen: m.statusGen})
 	if m.status != "" {
 		t.Errorf("status = %q, want it cleared", m.status)
+	}
+}
+
+// A status of work in progress (it ends with "…") and the hint of g stay until the work
+// or the wait ends. The end of the filter clears its status.
+func TestProgressStatusStays(t *testing.T) {
+	calls := recordTicks(t)
+	m, _ := updateCmd(t, taskWithDate(t), key("g"))
+	if !m.gPrefix || len(*calls) != 0 {
+		t.Fatalf("gPrefix = %v timers = %v, want the g hint and no timer", m.gPrefix, *calls)
+	}
+	m = send(t, m, statusClearMsg{gen: m.statusGen})
+	if m.status != gotoHint {
+		t.Errorf("status = %q, the timer cleared the g hint", m.status)
+	}
+	m = send(t, m, key("esc"))
+	for _, s := range []string{"syncing…", filtering, "moving to #work…"} {
+		m.setStatus(s, false)
+		m, _ = updateCmd(t, m, statusClearMsg{gen: m.statusGen})
+		if m.status != s {
+			t.Errorf("status = %q, the timer cleared %q", m.status, s)
+		}
+	}
+	if len(*calls) != 0 {
+		t.Errorf("timers = %v for statuses of work in progress, want none", *calls)
+	}
+	m.setStatus(filtering, false)
+	m = send(t, m, filterMsg{query: "today"})
+	if m.status != "" {
+		t.Errorf("status = %q after the filter, want it cleared", m.status)
 	}
 }

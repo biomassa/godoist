@@ -277,10 +277,13 @@ func (m Model) updateAll(msg tea.Msg) (tea.Model, tea.Cmd) {
 // statusShows reports whether the status line shows a status that should go after
 // statusFor or errorStatusFor. The status stays while the tasks are not loaded (the task
 // list shows a hint for an error), while godoist quits, and while the mouse drags a task
-// or a project (the status is the hint of the drag). When one of these ends and the status
-// is still there, the timer starts then.
+// or a project (the status is the hint of the drag). It also stays while g waits for its
+// second key, and while work runs: a status of work in progress ends with "…", and the end
+// of the work replaces or clears it. When one of these ends and the status is still there,
+// the timer starts then.
 func (m Model) statusShows() bool {
-	return m.status != "" && m.loaded && !m.quitting && (m.drag == nil || !m.drag.active)
+	return m.status != "" && m.loaded && !m.quitting && (m.drag == nil || !m.drag.active) &&
+		!m.gPrefix && !strings.HasSuffix(m.status, "…")
 }
 
 // update handles one message.
@@ -392,6 +395,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, next
 			}
 			return m, nil
+		}
+		if m.status == filtering {
+			m.setStatus("", false)
 		}
 		m.filterQuery, m.filterTasks = msg.query, msg.tasks
 		m.hideDeleted() // Todoist still has the tasks of a waiting delete

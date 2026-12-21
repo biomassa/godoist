@@ -9,6 +9,9 @@ import (
 // inputMode is the use of the one-line input in the bottom bar.
 type inputMode int
 
+// filtering is the status while Todoist runs a filter query. filterMsg clears it.
+const filtering = "filtering…"
+
 const (
 	inputNone inputMode = iota
 	inputAdd
@@ -169,7 +172,7 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 		}
 		if val != "" {
 			m.focusFilterNav = true
-			m.setStatus("filtering…", false)
+			m.setStatus(filtering, false)
 			return m, m.runFilter(val)
 		}
 	case inputFind:

@@ -7,6 +7,15 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- Status messages go after a few seconds: errors after 8 seconds, other messages after 5 seconds. A status of work in progress stays until the work ends. Thanks to @wlecki (#13).
+- The completion animation is smoother. A short trail follows the flying label. A flight across a tall screen takes up to 1 second. Thanks to @wlecki (#14).
+
+### Fixed
+
+- The "filtering…" status no longer stays after the filter shows its tasks.
+
 ## [1.9.1] - 2026-12-13
 
 ### Fixed
