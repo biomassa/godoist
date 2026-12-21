@@ -2,6 +2,7 @@ package tui
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,19 +11,20 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A completed task flies to "✓ Completed" in the sidebar. Its name flies on an arc, and
-// the sidebar item lights up when it arrives. The row of the task stays, dimmed and struck
-// through, until the flight ends or the next key. A recurring task does not go to
-// Completed: its row blinks three times in place. A reopened task flies the other way:
-// from Completed (the row in the Completed view, or the sidebar item for ctrl+z) to its
-// project. The config option "animations = false" turns this off.
+// A completed task flies to "✓ Completed" in the sidebar. Its name flies on an arc with a
+// short dim trail, and the sidebar item lights up when it arrives. The row of the task
+// stays, dimmed and struck through, until the flight ends or the next key. A recurring
+// task does not go to Completed: its row blinks three times in place. A reopened task
+// flies the other way: from Completed (the row in the Completed view, or the sidebar item
+// for ctrl+z) to its project. The config option "animations = false" turns this off.
 
 const (
-	fxFlight = 700 * time.Millisecond // the flight of the label
+	fxFlight = 700 * time.Millisecond // the flight of the label on a short way
+	fxFlyMax = time.Second            // the flight on a long way, see flight
 	fxGlow   = 200 * time.Millisecond // the light of the Completed item after the flight
 	fxBlink  = 75 * time.Millisecond  // one half of a blink of a recurring task
 	fxBlinks = 3                      // the number of blinks
-	fxFrame  = 33 * time.Millisecond  // the time between two frames
+	fxFrame  = frameTime / 2          // the time between two frames, see fxTick
 	fxLabelW = 20                     // the largest width of the flying label
 )
 
@@ -42,7 +44,9 @@ type taskFx struct {
 // fxTickMsg asks for the next frame of animation gen.
 type fxTickMsg struct{ gen int }
 
-// fxTick waits one frame.
+// fxTick waits one frame. The renderer writes the last frame on its own clock. With two
+// clocks at about the same rate, some renderer frames show the same place twice and others
+// skip one, so the animation makes two frames per renderer frame.
 func fxTick(gen int) tea.Cmd {
 	return tea.Tick(fxFrame, func(time.Time) tea.Msg { return fxTickMsg{gen} })
 }
@@ -137,7 +141,7 @@ func (m Model) navCell(is func(navItem) bool) (cell [2]int, index int) {
 func (fx *taskFx) fxEnd() time.Duration {
 	var d time.Duration
 	if fx.label != "" {
-		d = fxFlight
+		d = fx.flight()
 		if fx.glow >= 0 {
 			d += fxGlow
 		}
@@ -155,7 +159,7 @@ func (m Model) fxFrameMsg(msg fxTickMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	t := time.Since(fx.start)
-	if t >= fxFlight {
+	if t >= fx.flight() {
 		m.dropGhosts()
 	}
 	if t >= fx.fxEnd() {
@@ -215,32 +219,162 @@ func (m Model) fxGlowing(i int) bool {
 		return false
 	}
 	t := time.Since(fx.start)
-	return t >= fxFlight && t < fxFlight+fxGlow
+	return t >= fx.flight() && t < fx.flight()+fxGlow
 }
 
-// fxLayer is the flying label at its place now, or nil. The label goes on an arc above
-// the line from the start to the end, slow at both ends. In the last quarter, only the
-// mark flies.
-func (m Model) fxLayer() *lipgloss.Layer {
+// fxLayers are the flying label at its place now and its trail, or nil. The label goes on
+// an arc above the line from the start to the end, slow at both ends. In the last quarter,
+// only the mark flies.
+func (m Model) fxLayers() []*lipgloss.Layer {
 	fx := m.fx
 	if fx == nil || fx.label == "" {
 		return nil
 	}
-	p := float64(time.Since(fx.start)) / float64(fxFlight)
-	if p >= 1 {
+	t := time.Since(fx.start)
+	x, y, text, ok := fx.at(t, m.width)
+	if !ok {
 		return nil
 	}
-	u := (1 - math.Cos(math.Pi*p)) / 2 // ease in and out
+	var ls []*lipgloss.Layer
+	for _, c := range fx.trail(t, m.width) {
+		ls = append(ls, lipgloss.NewLayer(st(c.hex).Render(c.glyph)).X(c.x).Y(c.y).Z(3))
+	}
+	return append(ls, lipgloss.NewLayer(st(fg(hexAccent)).Bold(true).Render(text)).X(x).Y(y).Z(3))
+}
+
+// flight is the time of the flight: fxFlight for a short way, up to fxFlyMax for a way
+// across a tall screen, so a long way does not jump many rows per frame.
+func (fx *taskFx) flight() time.Duration {
+	d := math.Hypot(float64(fx.to[0]-fx.from[0]), 2*float64(fx.to[1]-fx.from[1])) // a row is about two columns high
+	k := min(1, max(0, (d-30)/90))
+	return fxFlight + time.Duration(k*float64(fxFlyMax-fxFlight))
+}
+
+// ease is the share of the way at share p of the time. The speed grows in the first
+// quarter, stays, and falls in the last quarter: the top speed is 4/3 of the mean.
+func ease(p float64) float64 {
+	const a, v = 0.25, 1 / (1 - 0.25)
+	switch {
+	case p < a:
+		return v * p * p / (2 * a)
+	case p > 1-a:
+		return 1 - v*(1-p)*(1-p)/(2*a)
+	}
+	return v * (p - a/2)
+}
+
+// point is the place at share s of the length of the arc. A step of the curve parameter
+// is longer at one end of the arc, so the parameter comes from the measured length.
+func (fx *taskFx) point(s float64) (x, y float64) {
 	x0, y0 := float64(fx.from[0]), float64(fx.from[1])
 	x1, y1 := float64(fx.to[0]), float64(fx.to[1])
 	cx, cy := (x0+x1)/2, math.Max(0, math.Min(y0, y1)-6) // the top of the arc
-	x := (1-u)*(1-u)*x0 + 2*(1-u)*u*cx + u*u*x1
-	y := (1-u)*(1-u)*y0 + 2*(1-u)*u*cy + u*u*y1
-	text := fx.label
-	if u > 0.75 {
+	at := func(u float64) (float64, float64) {
+		return (1-u)*(1-u)*x0 + 2*(1-u)*u*cx + u*u*x1, (1-u)*(1-u)*y0 + 2*(1-u)*u*cy + u*u*y1
+	}
+	const n = 32
+	var lens [n + 1]float64
+	px, py := x0, y0
+	for i := 1; i <= n; i++ {
+		qx, qy := at(float64(i) / n)
+		lens[i] = lens[i-1] + math.Hypot(qx-px, 2*(qy-py))
+		px, py = qx, qy
+	}
+	want := s * lens[n]
+	i := 0
+	for i < n-1 && lens[i+1] < want {
+		i++
+	}
+	k := 0.0
+	if d := lens[i+1] - lens[i]; d > 0 {
+		k = min(1, max(0, (want-lens[i])/d))
+	}
+	return at((float64(i) + k) / n)
+}
+
+// at is the cell and the text of the flying label at time t of the flight, on a screen
+// of width w. ok is false after the flight.
+func (fx *taskFx) at(t time.Duration, w int) (x, y int, text string, ok bool) {
+	p := float64(t) / float64(fx.flight())
+	if p >= 1 {
+		return 0, 0, "", false
+	}
+	s := ease(p)
+	px, py := fx.point(s)
+	text = fx.label
+	if s > 0.75 {
 		text = fx.mark
 	}
-	label := st(fg(hexAccent)).Bold(true).Render(text)
-	lx := max(0, min(int(math.Round(x)), m.width-lipgloss.Width(label)))
-	return lipgloss.NewLayer(label).X(lx).Y(max(0, int(math.Round(y)))).Z(3)
+	x = max(0, min(int(math.Round(px)), w-lipgloss.Width(text)))
+	return x, max(0, int(math.Round(py))), text, true
+}
+
+// trailCell is a dim cell behind the flying label.
+type trailCell struct {
+	x, y       int
+	glyph, hex string
+}
+
+// trail is the cells where the label was half a frame to two frames before t: long when the
+// label is fast, and none when it is slow. The renderer shows a frame every frameTime, so
+// the trail fills the jump between two frames. Cells under the label are left out.
+func (fx *taskFx) trail(t time.Duration, w int) []trailCell {
+	x, y, text, _ := fx.at(t, w)
+	lw := lipgloss.Width(text)
+	var cells []trailCell
+	for k := 1; k <= 4; k++ {
+		x1, y1, _, ok := fx.at(t-time.Duration(k)*frameTime/2, w)
+		if t < time.Duration(k)*frameTime/2 || !ok {
+			break
+		}
+		if y1 == y && x1 >= x && x1 < x+lw || slices.ContainsFunc(cells, func(c trailCell) bool { return c.x == x1 && c.y == y1 }) {
+			continue
+		}
+		c := trailCell{x1, y1, "•", hexMuted}
+		if k > 2 {
+			c.glyph, c.hex = "·", hexDim
+		}
+		cells = append(cells, c)
+	}
+	return cells
+}
+
+// putLayers draws one-line layers with putLabel, in order. ok is false if one of them cuts
+// a wide character.
+func putLayers(screen string, ls []*lipgloss.Layer) (string, bool) {
+	for _, l := range ls {
+		var ok bool
+		if screen, ok = putLabel(screen, l.GetContent(), l.GetX(), l.GetY()); !ok {
+			return screen, false
+		}
+	}
+	return screen, true
+}
+
+// putLabel draws the one-line label at cell x, y of screen. ok is false if the edges of
+// the label cut a wide character: then the caller uses a compositor.
+func putLabel(screen, label string, x, y int) (string, bool) {
+	a := 0 // the start of line y
+	for range y {
+		i := strings.IndexByte(screen[a:], '\n')
+		if i < 0 {
+			return screen, true // no line y
+		}
+		a += i + 1
+	}
+	b := len(screen)
+	if i := strings.IndexByte(screen[a:], '\n'); i >= 0 {
+		b = a + i
+	}
+	line := screen[a:b]
+	w, lw := ansi.StringWidth(label), ansi.StringWidth(line)
+	if x+w > lw {
+		return screen, false
+	}
+	left := ansi.Truncate(line, x, "")
+	right := ansi.TruncateLeft(line, x+w, "") // keeps the styles of the cut part
+	if ansi.StringWidth(left) != x || ansi.StringWidth(right) != lw-x-w {
+		return screen, false
+	}
+	return screen[:a] + left + ansi.ResetStyle + label + right + screen[b:], true
 }

@@ -725,9 +725,8 @@ func (m Model) overlays(screen string) string {
 		r := m.themeRect()
 		layers = append(layers, lipgloss.NewLayer(m.themeBox()).X(r.x).Y(r.y).Z(5))
 	}
-	if l := m.fxLayer(); l != nil {
-		layers = append(layers, l)
-	}
+	fxls := m.fxLayers()
+	layers = append(layers, fxls...)
 	if m.drag != nil && m.drag.active {
 		label := lipgloss.NewStyle().Background(c(hexSelBg)).Foreground(c(fg(hexAccent))).
 			Render(" ⇢ " + trunc(m.drag.content, 30) + " ")
@@ -735,6 +734,13 @@ func (m Model) overlays(screen string) string {
 	}
 	if len(layers) == 0 {
 		return screen // no overlay: the layer of the screen measures it, which costs time
+	}
+	if len(layers) == len(fxls) {
+		// Only the flight: its pieces go into their lines, which is much faster than a
+		// compositor over the whole screen, and the animation draws many frames.
+		if s, ok := putLayers(screen, fxls); ok {
+			return s
+		}
 	}
 	return lipgloss.NewCompositor(append([]*lipgloss.Layer{lipgloss.NewLayer(screen)}, layers...)...).Render()
 }

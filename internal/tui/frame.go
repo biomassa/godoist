@@ -10,8 +10,8 @@ import (
 )
 
 // FPS is the frame rate of the renderer. The renderer wakes FPS times each second, also when
-// nothing changes, so a lower rate gives less idle load. The completion animation uses the
-// same frame time (fxFrame).
+// nothing changes, so a lower rate gives less idle load. The completion animation ticks
+// twice per frame (fxFrame).
 const FPS = 30
 
 // frameTime is the time of one frame.
