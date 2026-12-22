@@ -1492,7 +1492,7 @@ func TestRandomMovesMatchTheWrite(t *testing.T) {
 			send(t, nm.(Model), laneAct(t, cmd))
 		}
 		x := m
-		x.moves = moveLane{}
+		x.moves = &moveLane{}
 		x.applyState(sentToTodoist(t, m.st, got()))
 		if rowNames(x) != screen {
 			t.Fatalf("seed %d after %v: screen %q, Todoist after the write %q (sent %v)", seed, log, screen, rowNames(x), got())

@@ -145,7 +145,7 @@ func projectParent(p *todoist.Project) string {
 // moveLater keeps the places and the orders of the move that was made now, and starts
 // the wait again. done is the status of the write.
 func (m *Model) moveLater(done string) tea.Cmd {
-	l := &m.moves
+	l := m.moves
 	b := l.batch()
 	for _, id := range l.touched {
 		if t := m.taskByID(id); t != nil {
@@ -439,7 +439,7 @@ func (m Model) goneSets(v *todoist.SyncState) map[hiddenKind]map[string]bool {
 // wanted order. If a write of the lane runs, the batch goes when it ends. If nothing
 // changes, nothing goes, and the deletes that wait for the moves go.
 func (m *Model) sendMoves() tea.Cmd {
-	l := &m.moves
+	l := m.moves
 	if !l.waiting() {
 		return nil
 	}
@@ -607,7 +607,7 @@ func (m *Model) sendMoves() tea.Cmd {
 // deletes that waited for them do not go: the tree in Todoist is not the one that the
 // user saw. Then the next batch goes, or, if the lane has nothing more, the deletes.
 func (m *Model) movesSent(act actionMsg) tea.Cmd {
-	l := &m.moves
+	l := m.moves
 	l.sending = false
 	if len(l.sent) == 0 {
 		return nil

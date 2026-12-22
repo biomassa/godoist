@@ -106,7 +106,7 @@ type Model struct {
 
 	laterDeletes map[int]*laterDelete  // deletes that wait, so that u can undo them
 	laterN       int                   // the number of the last delete
-	moves        moveLane              // the moves that wait for their write (movelater.go)
+	moves        *moveLane             // the moves that wait for their write (movelater.go)
 	closedTask   map[string]closedTask // the name and the project of each completed task that u can reopen
 
 	// The completed sub-tasks that show under their open tasks (see donesubs.go).
@@ -151,7 +151,7 @@ type Settings struct {
 func New(client *todoist.Client, token string, set Settings) Model {
 	ti := newLineInput()
 	ti.CharLimit = 500
-	m := Model{client: client, token: token, input: &ti, comCur: -1, chkCur: -1, md: newMDCache(), fc: newFrameCache(),
+	m := Model{client: client, token: token, input: &ti, comCur: -1, chkCur: -1, md: newMDCache(), fc: newFrameCache(), moves: &moveLane{},
 		termDark: true, saveTheme: set.SaveTheme, wantTheme: set.Theme, listShare: set.ListShare, saveShare: set.SaveListShare,
 		animations: set.Animations}
 	applyTheme(set.Theme, true)

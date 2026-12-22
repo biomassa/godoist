@@ -11,6 +11,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Status messages go after a few seconds: errors after 8 seconds, other messages after 5 seconds. A status of work in progress stays until the work ends. Thanks to @wlecki (#13).
 - The completion animation is smoother. A short trail follows the flying label. A flight across a tall screen takes up to 1 second. Thanks to @wlecki (#14).
+- Quick moves go to Todoist as one change. A move waits half a second for the next move, and two seconds at most. The list no longer jumps back during a quick row of moves. Thanks to @wlecki (#15).
 
 ### Fixed
 
