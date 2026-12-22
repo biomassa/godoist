@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-22
+
 ### Changed
 
 - Status messages go after a few seconds: errors after 8 seconds, other messages after 5 seconds. A status of work in progress stays until the work ends. Thanks to @wlecki (#13).
@@ -378,7 +380,8 @@ License:
 
 - MIT license.
 
-[Unreleased]: https://github.com/biomassa/godoist/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/biomassa/godoist/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/biomassa/godoist/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/biomassa/godoist/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/biomassa/godoist/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/biomassa/godoist/compare/v1.7.1...v1.8.0
