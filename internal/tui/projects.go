@@ -153,6 +153,7 @@ func (m *Model) moveProject(p *todoist.Project, d int) tea.Cmd {
 		m.setStatus("the project is already at the edge", false)
 		return nil
 	}
+	m.projectMoved(p)
 	order[i], order[j] = order[j], order[i]
 	for k := range m.snap.Projects {
 		if n := slices.Index(order, m.snap.Projects[k].ID); n >= 0 {
@@ -160,10 +161,7 @@ func (m *Model) moveProject(p *todoist.Project, d int) tea.Cmd {
 		}
 	}
 	m.buildNav() // keeps the selection on the project
-	client, name := m.client, p.Name
-	return m.simpleWrite("Moved project “"+name+"”", func(ctx context.Context) error {
-		return client.ReorderProjects(ctx, order)
-	})
+	return m.moveLater("Moved project “" + p.Name + "”")
 }
 
 // renameProject saves a new project name as typed.
@@ -314,6 +312,7 @@ func (m Model) isInside(id, p string) bool {
 
 // reparent moves project p under parentID ("" for the top level) at position pos of the
 // new siblings (-1 for the end). The sidebar changes at once. The sub-projects move along.
+// The write waits for more moves (movelater.go).
 func (m *Model) reparent(p *todoist.Project, parentID string, pos int, done string) tea.Cmd {
 	if parentID != "" && m.isInside(parentID, p.ID) {
 		m.setStatus("a project cannot go inside itself", true)
@@ -324,6 +323,7 @@ func (m *Model) reparent(p *todoist.Project, parentID string, pos int, done stri
 		pos = len(order)
 	}
 	order = slices.Insert(order, pos, p.ID)
+	m.projectMoved(p)
 	if parentID == "" {
 		p.ParentID = nil
 	} else {
@@ -339,13 +339,7 @@ func (m *Model) reparent(p *todoist.Project, parentID string, pos int, done stri
 		q.IsCollapsed = false // show the project in its new place
 	}
 	m.buildNav()
-	id, client := p.ID, m.client
-	return m.simpleWrite(done, func(ctx context.Context) error {
-		if err := client.MoveProject(ctx, id, parentID); err != nil {
-			return err
-		}
-		return client.ReorderProjects(ctx, order)
-	})
+	return m.moveLater(done)
 }
 
 // indentProject makes p a sub-project of the project above it at the same level.

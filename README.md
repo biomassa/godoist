@@ -427,7 +427,7 @@ godoist keeps a local copy of your account and uses the Todoist Sync API. It syn
 - when the terminal gets the focus,
 - when you push `r`.
 
-Each change goes to Todoist at once.
+Each change goes to Todoist at once, except moves: `[` `]` `>` `<`, `m`, drags, and `u` of a move wait half a second for the next move (two seconds at most), so a quick row of moves goes as one change.
 
 ### Offline
 

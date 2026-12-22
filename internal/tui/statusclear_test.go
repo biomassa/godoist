@@ -3,19 +3,12 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
-
-// TestMain turns the status timer off: a test gets one only if it asks (see recordTicks).
-func TestMain(m *testing.M) {
-	statusTick = func(time.Duration, int) tea.Cmd { return nil }
-	os.Exit(m.Run())
-}
 
 // tickCall is a timer that the model asked for.
 type tickCall struct {

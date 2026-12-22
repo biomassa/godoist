@@ -103,6 +103,7 @@ func (m *Model) moveNoteUnder(t *todoist.Task, parentID string) tea.Cmd {
 		m.setStatus("already a sub-note of “"+plain(pt.Content)+"”", false)
 		return nil
 	}
+	m.taskMoved(t)
 	pid := parentID
 	t.ParentID = &pid
 	t.ChildOrder = 1 << 20 // the end of the new parent's sub-notes
@@ -110,16 +111,14 @@ func (m *Model) moveNoteUnder(t *todoist.Task, parentID string) tea.Cmd {
 	expand := pt.IsCollapsed
 	pt.IsCollapsed = false // show the note in its new place
 	m.buildRows(false)
-	id, client := t.ID, m.client
-	return m.simpleWrite("Moved “"+plain(t.Content)+"” under “"+plain(pt.Content)+"”", func(ctx context.Context) error {
-		if err := client.MoveToParent(ctx, id, pid); err != nil {
-			return err
-		}
-		if expand {
+	next := m.moveLater("Moved “" + plain(t.Content) + "” under “" + plain(pt.Content) + "”")
+	if expand { // not a move: it can go at once
+		client := m.client
+		next = tea.Batch(next, m.simpleWrite("", func(ctx context.Context) error {
 			return client.SetCollapsed(ctx, "tasks", pid, false)
-		}
-		return nil
-	})
+		}))
+	}
+	return next
 }
 
 // moveNoteTop makes note t a top-level note of its notebook. It goes after the top-level
@@ -141,17 +140,12 @@ func (m *Model) moveNoteTop(t *todoist.Task, afterID string) tea.Cmd {
 	} else {
 		dest = append(dest, t.ID)
 	}
+	m.taskMoved(t)
 	t.ParentID = nil
 	m.setSubtreePlace(t.ID, projectID, sectionID)
 	m.setOrder(dest)
 	m.buildRows(false)
-	id, client := t.ID, m.client
-	return m.simpleWrite("Moved “"+plain(t.Content)+"” to the top level", func(ctx context.Context) error {
-		if err := client.Move(ctx, id, projectID, sectionID); err != nil {
-			return err
-		}
-		return client.ReorderTasks(ctx, dest)
-	})
+	return m.moveLater("Moved “" + plain(t.Content) + "” to the top level")
 }
 
 // rootOf returns the top-level note above t, or t itself.

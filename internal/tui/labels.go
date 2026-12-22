@@ -115,8 +115,8 @@ func (m *Model) toggleLabelFavorite(l *todoist.Label) tea.Cmd {
 }
 
 // moveLabel moves a label d places in the label order. The sidebar changes at once.
-// The new order also goes into the local replica, because an incremental sync does not
-// send label orders.
+// When the write ends, the new order also goes into the local replica, because an
+// incremental sync does not send label orders (movelater.go).
 func (m *Model) moveLabel(l *todoist.Label, d int) tea.Cmd {
 	id, name := l.ID, l.Name // l points into m.snap.Labels, which the sort below changes
 	labels := slices.Clone(m.snap.Labels)
@@ -138,11 +138,10 @@ func (m *Model) moveLabel(l *todoist.Label, d int) tea.Cmd {
 		}
 		sort.SliceStable(ls, func(a, b int) bool { return ls[a].Order < ls[b].Order })
 	}
+	m.labelsMoved()
 	setOrders(m.snap.Labels)
-	setOrders(m.st.Labels)
 	m.buildNav()
-	client := m.client
-	return m.simpleWrite("Moved @"+name, func(ctx context.Context) error { return client.ReorderLabels(ctx, order) })
+	return m.moveLater("Moved @" + name)
 }
 
 // askDeleteLabel asks, then deletes the label. Todoist removes it from its tasks.

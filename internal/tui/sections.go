@@ -132,7 +132,7 @@ func (m *Model) renameSection(name string) tea.Cmd {
 }
 
 // moveSection moves a section d places (-1 up, 1 down). The list changes at once and the
-// cursor stays on the header. A sync confirms the new order.
+// cursor stays on the header. The write waits for more moves (movelater.go).
 func (m *Model) moveSection(s *todoist.Section, d int) tea.Cmd {
 	order := m.projectSections(s.ProjectID)
 	i := slices.Index(order, s.ID)
@@ -141,6 +141,7 @@ func (m *Model) moveSection(s *todoist.Section, d int) tea.Cmd {
 		m.setStatus("the section is already at the edge", false)
 		return nil
 	}
+	m.sectionsMoved(s.ProjectID)
 	order[i], order[j] = order[j], order[i]
 	for k := range m.snap.Sections {
 		if n := slices.Index(order, m.snap.Sections[k].ID); n >= 0 {
@@ -154,8 +155,5 @@ func (m *Model) moveSection(s *todoist.Section, d int) tea.Cmd {
 			m.rowCur = k
 		}
 	}
-	client, name := m.client, s.Name
-	return m.simpleWrite("Moved section “"+name+"”", func(ctx context.Context) error {
-		return client.ReorderSections(ctx, order)
-	})
+	return m.moveLater("Moved section “" + s.Name + "”")
 }

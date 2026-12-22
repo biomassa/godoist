@@ -179,12 +179,13 @@ func (m *Model) moveTaskOrder(t *todoist.Task, d int) tea.Cmd {
 			j += d
 		}
 	}
-	id, name, client := t.ID, plain(t.Content), m.client
+	id, name := t.ID, plain(t.Content)
 	if j >= 0 && j < len(order) {
+		m.taskMoved(t)
 		order[i], order[j] = order[j], order[i]
 		m.setOrder(order)
 		m.buildRows(false)
-		return m.simpleWrite("Moved “"+name+"”", func(ctx context.Context) error { return client.ReorderTasks(ctx, order) })
+		return m.moveLater("Moved “" + name + "”")
 	}
 	if t.Parent() != "" {
 		m.setStatus("already the first or last sub-task", false)
@@ -203,25 +204,15 @@ func (m *Model) moveTaskOrder(t *todoist.Task, d int) tea.Cmd {
 	} else {
 		dest = append([]string{id}, dest...) // the start of the next section
 	}
-	if target == "" {
-		t.SectionID = nil
-	} else {
-		sid := target
-		t.SectionID = &sid
-	}
+	m.taskMoved(t)
+	m.setSubtreePlace(t.ID, t.ProjectID, target) // the sub-tasks go along
 	m.setOrder(dest)
 	m.buildRows(false)
 	where := "the top of the project"
 	if s := m.sections[target]; s != nil {
 		where = "section “" + s.Name + "”"
 	}
-	pid := t.ProjectID
-	return m.simpleWrite("Moved “"+name+"” to "+where, func(ctx context.Context) error {
-		if err := client.Move(ctx, id, pid, target); err != nil {
-			return err
-		}
-		return client.ReorderTasks(ctx, dest)
-	})
+	return m.moveLater("Moved “" + name + "” to " + where)
 }
 
 // indent makes a task a sub-task of the task right above it at the same level.
@@ -234,6 +225,7 @@ func (m *Model) indent(t *todoist.Task) tea.Cmd {
 	}
 	parent := order[i-1]
 	pt := m.taskByID(parent)
+	m.taskMoved(t)
 	pid := parent
 	t.ParentID = &pid
 	t.ChildOrder = 1 << 20 // the end of the new parent's sub-tasks
@@ -242,10 +234,7 @@ func (m *Model) indent(t *todoist.Task) tea.Cmd {
 	}
 	m.openInOverview(parent)
 	m.buildRows(false)
-	id, name, client := t.ID, plain(t.Content), m.client
-	return m.simpleWrite("Indented “"+name+"”", func(ctx context.Context) error {
-		return client.MoveToParent(ctx, id, parent)
-	})
+	return m.moveLater("Indented “" + plain(t.Content) + "”")
 }
 
 // outdent moves a sub-task one level up, right after its old parent.
@@ -258,6 +247,7 @@ func (m *Model) outdent(t *todoist.Task) tea.Cmd {
 	newParent := parent.Parent()
 	dest := m.groupIDs(parent.ProjectID, parent.Section(), newParent)
 	dest = slices.Insert(dest, slices.Index(dest, parent.ID)+1, t.ID)
+	m.taskMoved(t)
 	if newParent == "" {
 		t.ParentID = nil
 	} else {
@@ -267,20 +257,7 @@ func (m *Model) outdent(t *todoist.Task) tea.Cmd {
 	t.SectionID = parent.SectionID
 	m.setOrder(dest)
 	m.buildRows(false)
-	id, name, client := t.ID, plain(t.Content), m.client
-	projectID, sectionID := parent.ProjectID, parent.Section()
-	return m.simpleWrite("Outdented “"+name+"”", func(ctx context.Context) error {
-		var err error
-		if newParent != "" {
-			err = client.MoveToParent(ctx, id, newParent)
-		} else {
-			err = client.Move(ctx, id, projectID, sectionID)
-		}
-		if err != nil {
-			return err
-		}
-		return client.ReorderTasks(ctx, dest)
-	})
+	return m.moveLater("Outdented “" + plain(t.Content) + "”")
 }
 
 // toggleTaskCollapse hides or shows the sub-tasks of a task and saves the state in Todoist.

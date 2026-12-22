@@ -132,8 +132,24 @@ func (m *Model) rename(text string, desc *string) tea.Cmd {
 		newDesc = desc
 	}
 	st := m.withoutHidden(m.st) // ApplyName only reads the projects and the sections
+	// A #project or /section moves the task through the move lane (movelater.go), so that
+	// it goes in turn with the other moves. ApplyName then sees the task there already.
+	var move tea.Cmd
+	at := cur
+	if p := todoist.ParseName(text, st.Projects, st.Sections, cur.ProjectID); p.ProjectID != "" && p.ProjectID != cur.ProjectID ||
+		p.SectionID != "" && p.SectionID != cur.Section() {
+		at.ProjectID = cur.ProjectID
+		if p.ProjectID != "" {
+			at.ProjectID = p.ProjectID
+		}
+		at.SectionID = nil
+		if s := m.sections[p.SectionID]; s != nil {
+			at.ProjectID, at.SectionID = s.ProjectID, &s.ID
+		}
+		move = m.moveTasksLater([]string{id}, at.ProjectID, at.Section(), "")
+	}
 	cmd := m.write("", func(ctx context.Context) (string, error) {
-		p, fields, err := client.ApplyName(ctx, &st, cur, text, newDesc)
+		p, fields, err := client.ApplyName(ctx, &st, at, text, newDesc)
 		if err != nil {
 			return "", err
 		}
@@ -157,7 +173,7 @@ func (m *Model) rename(text string, desc *string) tea.Cmd {
 		}
 		return strings.Join(changes, " · "), nil
 	})
-	return withRetryDesc(cmd, inputRename, text, retryDesc)
+	return tea.Batch(withRetryDesc(cmd, inputRename, text, retryDesc), move)
 }
 
 // startDue opens the date dialog with the due string of the task under the cursor.

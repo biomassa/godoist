@@ -36,8 +36,10 @@ type (
 		retryMode inputMode
 		retryText string
 		retryDesc string
-		queued    bool // the change went into the offline queue
-		offline   bool // it went into the queue because Todoist was not available
+		queued    bool     // the change went into the offline queue
+		offline   bool     // it went into the queue because Todoist was not available
+		lane      bool     // the write of a batch of moves (movelater.go)
+		laneFail  laneKind // the parts of that batch that failed
 	}
 	autoSyncMsg  struct{}
 	completedMsg struct {
@@ -130,6 +132,7 @@ func (m *Model) applyState(st todoist.SyncState) {
 	// The screen shows the replica with the changes that wait in the offline queue.
 	view := st.Clone()
 	m.pendingIDs = m.client.Queue().Overlay(&view)
+	m.moves.apply(&view, m.client.RealID, true) // the moves that Todoist does not show yet
 	m.snap = view.Snapshot()
 	m.mergeDone()
 	m.loaded = true
